@@ -13,6 +13,9 @@ final class StatusItemController: NSObject {
     init(controller: AppController) {
         self.controller = controller
         super.init()
+        // Lets macOS and menu bar managers (Ice, Bartender) remember where the user put the icon.
+        item.autosaveName = "BlinkStatusItem"
+        item.behavior = []
 
         let host = NSHostingController(rootView: MenuView(close: { [weak popover] in popover?.performClose(nil) })
             .environmentObject(controller)

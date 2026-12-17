@@ -7,8 +7,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let stats = StatsStore()
     lazy var controller = AppController(prefs: prefs, stats: stats)
     private var statusItem: StatusItemController?
+    private var keepAlive: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Blink is a windowless menu bar app, which macOS treats as "safe to quit"
+        // (Automatic Termination) and may silently close to free memory. It also
+        // App-Naps background apps, which delays timers. Opt out of all of these.
+        let info = ProcessInfo.processInfo
+        info.disableAutomaticTermination("Blink schedules breaks in the background")
+        info.disableSuddenTermination()
+        keepAlive = info.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep, .automaticTerminationDisabled, .suddenTerminationDisabled],
+                                       reason: "Blink schedules breaks in the background")
+
         controller.start()
         statusItem = StatusItemController(controller: controller)
 
@@ -24,6 +34,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             UserDefaults.standard.set(true, forKey: "didOnboard")
             controller.openSettings()
         }
+    }
+
+    /// Opening Blink again (Finder, Spotlight, Launchpad) while it's running shows Settings,
+    /// so it never looks like nothing happened, e.g. when the menu bar icon is hidden.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        controller.openSettings()
+        return true
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
