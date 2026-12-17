@@ -47,7 +47,37 @@ Native Swift + SwiftUI. No account, no analytics. Nothing leaves your Mac.
 
 ## Install
 
-Needs macOS 13 or later and the Swift toolchain (Xcode, or just the Command Line Tools: `xcode-select --install`).
+Needs macOS 13 or later.
+
+### Option A: download a release
+
+1. Download `Blink-x.y.z.zip` from [Releases](https://github.com/hussainshaikh12/Blink/releases) and unzip it.
+2. Drag `Blink.app` into **Applications**.
+3. Open it. If macOS blocks it, see below.
+
+#### "Blink can't be opened" / "Apple could not verify…"
+
+macOS Gatekeeper warns about any app downloaded from the internet that isn't signed with a paid Apple Developer ID and notarized by Apple. Builds without that are safe to open, but you have to allow them once:
+
+**macOS 15 Sequoia and later**
+1. Open Blink. When the warning appears, click **Done** (not *Move to Trash*).
+2. Open **System Settings → Privacy & Security**.
+3. Scroll down to *"Blink" was blocked to protect your Mac* and click **Open Anyway**.
+4. Confirm with your password or Touch ID. Then click **Open Anyway** again.
+
+**macOS 13–14**: right-click (or Control-click) `Blink.app` → **Open** → **Open**.
+
+**Terminal (any version)**: remove the quarantine flag macOS adds to downloads:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/Blink.app
+```
+
+You only need to do this once per downloaded version.
+
+### Option B: build it yourself (no warning)
+
+Apps you build on your own Mac aren't quarantined, so there is no warning. Needs the Swift toolchain (Xcode, or just the Command Line Tools: `xcode-select --install`).
 
 ```bash
 git clone https://github.com/hussainshaikh12/Blink.git
@@ -57,7 +87,42 @@ cp -R build/Blink.app /Applications/
 open /Applications/Blink.app
 ```
 
-The app is ad-hoc signed. If you download a build instead of building it yourself, right-click → Open the first time.
+## Signing & notarizing (for maintainers)
+
+To ship a release that opens with **no warning at all**, the app must be signed with a *Developer ID* certificate and notarized by Apple. A free Apple ID can't do this; it needs the [Apple Developer Program](https://developer.apple.com/programs/) (US$99/year).
+
+**One-time setup**
+
+1. Join the Apple Developer Program.
+2. Create a **Developer ID Application** certificate. The easiest way is Xcode → Settings → Accounts → *Manage Certificates* → **+** → *Developer ID Application*. Without Xcode: make a CSR in Keychain Access (*Certificate Assistant → Request a Certificate from a Certificate Authority*), upload it at [developer.apple.com/account/resources/certificates](https://developer.apple.com/account/resources/certificates), and double-click the downloaded `.cer`.
+3. Check that it's installed and copy its full name:
+   ```bash
+   security find-identity -v -p codesigning
+   # 1) ABC123… "Developer ID Application: Your Name (TEAMID)"
+   ```
+4. Create an [app-specific password](https://account.apple.com) (Sign-In and Security → App-Specific Passwords), then save notarization credentials in your keychain:
+   ```bash
+   xcrun notarytool store-credentials blink-notary \
+     --apple-id "you@example.com" --team-id "TEAMID" --password "abcd-efgh-ijkl-mnop"
+   ```
+
+**Each release**
+
+```bash
+SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)" \
+NOTARY_PROFILE=blink-notary \
+scripts/release.sh
+```
+
+`scripts/release.sh` builds the app, signs it with the hardened runtime, submits it to Apple, waits for notarization, staples the ticket to the app, checks it with `spctl`, and writes `build/Blink-<version>.zip`. Upload that zip to a GitHub Release. Bump `CFBundleShortVersionString` in `Resources/Info.plist` first.
+
+Run `scripts/release.sh` without the variables to get an ad-hoc signed zip. It works, but users will see the warning above.
+
+If notarization fails, see Apple's log:
+
+```bash
+xcrun notarytool log <submission-id> --keychain-profile blink-notary
+```
 
 ## Keyboard shortcuts
 
@@ -99,7 +164,7 @@ open "blink://settings"
 Sources/BlinkCore/   pure scheduling logic (BreakEngine, ScreenScore): unit tested
 Sources/Blink/       the AppKit/SwiftUI app: menu bar, overlay, settings, detectors
 Tests/                 Swift Testing tests
-scripts/               build-app.sh, test.sh, make-icon.swift
+scripts/               build-app.sh, release.sh, test.sh, make-icon.swift
 ```
 
 ```bash
